@@ -23,6 +23,23 @@ static void step(void){
     NSStatusItem *bar=[controller valueForKey:@"status"];
     [controller menuNeedsUpdate:bar.menu];
     CHECK(bar.menu.numberOfItems>=10);
+    if([mode isEqual:@"virtual"]){
+        Layout v=layout(s,NO);
+        CHECK(!v.automatic);
+        switch(counter){
+            case 0: CHECK(v.manualOnly==1 && canSwitch(v)); [controller hotkey:1]; break;
+            case 1: CHECK(off && [controller valueForKey:@"prompt"]); [controller accept:nil];break;
+            case 2: CHECK(off && v.trusted==1); [controller hotkey:2]; break;
+            case 3: CHECK(!off); [controller hotkey:1]; break;
+            case 4: CHECK(off && ![controller valueForKey:@"prompt"]); fixture(@""); break;
+            case 5: CHECK(!off && !canSwitch(v)); fixture(@"Remote 虚拟显示器"); break;
+            case 6: CHECK(!off && v.trusted==1 && canSwitch(v)); fixture(@"Desk,Remote 虚拟显示器"); break;
+            case 7: CHECK(!off && v.manualOnly==1 && v.active==2);puts("PASS");[NSApp terminate:nil];return;
+        }
+        counter++;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,3*NSEC_PER_SEC),dispatch_get_main_queue(),^{step();});
+        return;
+    }
     switch(counter){
         case 0:
             CHECK(!off && s.screens.count);
@@ -84,7 +101,7 @@ int main(int argc,const char **argv){
         if(argc>3 && !strcmp(argv[1],"--guard"))return productMain(argc,argv);
         if(argc!=2)return 2;
         mode=@(argv[1]);setbuf(stdout,NULL);
-        fixture(@"A,B");
+        fixture([mode isEqual:@"virtual"] ? @"Remote 虚拟显示器" : @"A,B");
         Snapshot *s=snapshot();
         if(!s.panel || !s.screens.count) return 3;
         NSApplication *app=NSApplication.sharedApplication;

@@ -10,6 +10,14 @@
 @implementation Snapshot
 @end
 
+static BOOL requiresManualSwitch(NSString *name){
+    if(!name.length) return YES;
+    for(NSString *word in @[@"virtual",@"dummy",@"airplay",@"sidecar",@"虚拟",@"虛擬",@"随航",@"隨航"]){
+        if([name localizedCaseInsensitiveContainsString:word]) return YES;
+    }
+    return NO;
+}
+
 #ifdef SIMULATE
 // Test builds never load SkyLight or touch real displays.
 static BOOL visible=YES;
@@ -26,7 +34,7 @@ Snapshot *snapshot(void){
     NSString *names=[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
     for(NSString *name in [names componentsSeparatedByString:@","]){
         if(!name.length) continue;
-        Monitor *m=[Monitor new]; m.name=m.key=name; m.number=2+(ID)list.count;
+        Monitor *m=[Monitor new]; m.name=m.key=name; m.manualOnly=requiresManualSwitch(name); m.number=2+(ID)list.count;
         [list addObject:m];
     }
     s.screens=list; s.signature=names?:@"";
@@ -44,14 +52,6 @@ BOOL available(void){
     return configure!=NULL;
 }
 
-static BOOL excluded(NSString *name){
-    if(!name.length) return YES;
-    for(NSString *word in @[@"virtual",@"dummy",@"airplay",@"sidecar",@"虚拟",@"虛擬",@"随航",@"隨航"]){
-        if([name localizedCaseInsensitiveContainsString:word]) return YES;
-    }
-    return NO;
-}
-
 Snapshot *snapshot(void){
     ID ids[64]; uint32_t count=0;
     Snapshot *s=[Snapshot new];
@@ -64,12 +64,17 @@ Snapshot *snapshot(void){
             for(NSScreen *screen in NSScreen.screens){
                 if([screen.deviceDescription[@"NSScreenNumber"] unsignedIntValue]!=d) continue;
                 NSString *name=screen.localizedName;
-                if(excluded(name)) continue;
-                Monitor *m=[Monitor new]; m.number=d; m.name=name;
+                if(!name.length) continue;
+                Monitor *m=[Monitor new]; m.number=d; m.name=name; m.manualOnly=requiresManualSwitch(name);
                 CFUUIDRef uuid=CGDisplayCreateUUIDFromDisplayID(d);
-                if(!uuid) continue;
-                m.key=CFBridgingRelease(CFUUIDCreateString(NULL,uuid));
-                CFRelease(uuid);
+                if(uuid){
+                    m.key=CFBridgingRelease(CFUUIDCreateString(NULL,uuid));
+                    CFRelease(uuid);
+                }else{
+                    m.manualOnly=YES;
+                    m.key=[NSString stringWithFormat:@"temporary-%u",d];
+                }
+                if(m.manualOnly) m.key=[@"manual-output." stringByAppendingString:m.key];
                 [list addObject:m];
                 [identity addObject:[NSString stringWithFormat:@"%@-%u",m.key,d]];
             }

@@ -1,8 +1,8 @@
 # OnlyExternal · MacBook 不合盖关闭内屏
 
-> **测试提醒** · 0.1.0 出现过拔线后内屏未亮的问题。0.1.1 的拔线恢复仍待验证，请保留可接回的外屏。[恢复说明](docs/recovery.md)
+[下载 / Download for Apple silicon](https://github.com/thomZ1/OnlyExternal/releases/download/v0.1.2/OnlyExternal-0.1.2-arm64.zip) · [SHA-256](https://github.com/thomZ1/OnlyExternal/releases/download/v0.1.2/SHA256SUMS) · [v0.1.2](https://github.com/thomZ1/OnlyExternal/releases/tag/v0.1.2)
 
-**让 MacBook 开盖时也能只用外接显示器。** OnlyExternal 是一款免费开源的 macOS 菜单栏工具。首次确认显示器后，再次接入时可自动关闭内屏。你也可以手动切回双屏，继续使用内置键盘、摄像头和触控板。
+**让 MacBook 开盖时也能只用外接显示器。** OnlyExternal 是一款免费开源的 macOS 菜单栏工具。首次确认实体显示器后，再次接入时可自动关闭内屏。你也可以手动切回双屏，继续使用内置键盘、摄像头和触控板。
 
 [English](README.md) · [测试记录](docs/testing.md) · [反馈问题](https://github.com/thomZ1/OnlyExternal/issues)
 
@@ -10,9 +10,13 @@
 
 ## 三步开始
 
-1. 保存工作，退出其他控制内屏的软件。接好实体显示器，确认有画面。扩展模式下内屏可以是主屏。镜像模式下请将外屏设为镜像源。
+1. 保存工作，退出其他控制内屏的软件。接好实体显示器，或在远程客户端确认虚拟屏有画面且能操作。扩展模式下内屏可以是主屏。镜像模式下请将外屏设为镜像源。
 2. 打开应用，点 **试用仅外接屏**。在外屏上看到确认窗口后，15 秒内点 **保持并记住**。没有画面时先等待自动恢复。
-3. 下次接入已确认的外屏就能自动切换。拔掉最后一块已确认外屏时应用会尝试恢复内屏。找不到菜单栏 **OE** 时，再次双击应用可以打开控制窗口。
+3. 下次接入已确认的实体外屏就能自动切换。最后一块可用外屏消失时应用会尝试恢复内屏。找不到菜单栏 **OE** 时，再次双击应用可以打开控制窗口。
+
+## 虚拟显示器手动关屏
+
+从 0.1.2 起，已识别的虚拟屏可手动切换。首次选择 **试关内屏**，在虚拟屏上确认后，即可用 **关闭内屏** 或快捷键随时切换。虚拟屏本身不会触发自动关屏。虚拟屏消失后，若没有其他可用输出，应用会尝试恢复内屏。远程客户端断开时虚拟屏可能仍在线，若需要马上亮屏，请先手动恢复。
 
 ## 日常使用
 
@@ -30,10 +34,16 @@
 
 ## 安装
 
-拔线恢复复测期间暂停二进制分发。如需测试，请先阅读源码，再使用 Xcode 命令行工具自行构建。
+有线拔屏自动点亮内屏已在 M1 Pro MacBook Pro 搭配 G27Q Pro 的环境下复测通过。其他机型首次使用时，请在电脑旁确认恢复正常。
+
+1. 将 [Apple 芯片版 ZIP](https://github.com/thomZ1/OnlyExternal/releases/download/v0.1.2/OnlyExternal-0.1.2-arm64.zip) 和 [SHA256SUMS](https://github.com/thomZ1/OnlyExternal/releases/download/v0.1.2/SHA256SUMS) 下载到同一个目录。
+2. 在该目录执行 `shasum -a 256 -c SHA256SUMS`，确认输出 OK 后解压。
+3. 退出旧版，将 OnlyExternal.app 移到应用程序文件夹后打开。
+
+安装包使用本地临时签名，未经 Apple 公证，macOS 可能阻止直接打开。也可以查看源码后，使用 Xcode 命令行工具在本机编译同一版本。
 
 ```sh
-git clone https://github.com/thomZ1/OnlyExternal.git
+git clone --branch v0.1.2 https://github.com/thomZ1/OnlyExternal.git
 cd OnlyExternal
 ./scripts/build.sh
 open build/OnlyExternal.app
@@ -45,4 +55,4 @@ open build/OnlyExternal.app
 
 首次使用请在电脑旁测试。没有画面时先等待倒计时结束，再尝试恢复快捷键或重接可用的外屏，选择“恢复内屏并退出”。必要时在外屏上保存工作，注销并重新登录。卸载前先取消登录启动，再恢复内屏并退出。
 
-辅助进程会在主程序异常退出时尝试恢复内屏。私有接口可能随系统升级失效，显示器断电后也可能仍被系统视为在线。仅确认实体显示器，虚拟屏名称过滤无法覆盖所有设备。多外屏和扩展坞请先查看[验证范围](docs/testing.md)。
+辅助进程会在主程序异常退出时尝试恢复内屏。私有接口可能随系统升级失效，显示器断电后也可能仍被系统视为在线。请仅确认能看到且能操作的屏幕。虚拟屏按名称识别，无法覆盖所有设备。多外屏和扩展坞请先查看[验证范围](docs/testing.md)。

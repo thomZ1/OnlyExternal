@@ -3,6 +3,7 @@
 typedef CGDirectDisplayID ID;
 @interface Monitor : NSObject
 @property ID number;
+@property BOOL manualOnly;
 @property(copy) NSString *name, *key;
 @end
 @interface Snapshot : NSObject

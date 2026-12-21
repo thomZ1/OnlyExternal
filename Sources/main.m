@@ -10,9 +10,11 @@ static BOOL known(Monitor *m){return [prefs boolForKey:[@"verified." stringByApp
 static BOOL enabled(Monitor *m){return ![prefs boolForKey:[@"manual." stringByAppendingString:m.key]];}
 static Layout layout(Snapshot *s, BOOL paused){
     Layout v={.panel=s.panel,.active=(unsigned)s.screens.count,.supported=available(),.paused=paused};
-    for(Monitor *m in s.screens) if(known(m)){
+    for(Monitor *m in s.screens){
+        if(m.manualOnly) v.manualOnly++;
+        if(!known(m)) continue;
         v.trusted++;
-        if(enabled(m)) v.automatic++;
+        if(!m.manualOnly && enabled(m)) v.automatic++;
     }
     return v;
 }
@@ -38,7 +40,7 @@ static OSStatus keyHandler(EventHandlerCallRef next, EventRef event, void *ctx){
     NSTask *helper;
     NSPipe *channel;
     ID owned;
-    BOOL sleeping,inactive,hold,blocked,restoring,wakeSent;
+    BOOL sleeping,inactive,hold,blocked,restoring,wakeSent,manualVirtual;
     NSString *signature,*trialSignature;
     int stable;
     double deadline,settle;
@@ -109,9 +111,11 @@ static OSStatus keyHandler(EventHandlerCallRef next, EventRef event, void *ctx){
 - (void)disable:(id)sender {
     Snapshot *s=snapshot(); Layout v=layout(s,self.paused);
     if(owned || self.guardAlive || !canSwitch(v)) return;
+    if(!sender && !v.automatic) return;
     if(![self startGuard:s]){blocked=YES;return;}
     activity=[NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiatedAllowingIdleSystemSleep reason:@"Monitor external outputs"];
     [welcome orderOut:nil];
+    manualVirtual=sender!=nil && v.manualOnly>0;
     owned=s.panel; blocked=hold=wakeSent=NO;
     if(!switchPanel(owned,NO)){blocked=YES;[self restore];return;}
     settle=NSProcessInfo.processInfo.systemUptime+1.2;
@@ -138,13 +142,13 @@ static OSStatus keyHandler(EventHandlerCallRef next, EventRef event, void *ctx){
                 wakePanel();
             }
         }else if(now>=settle){
-            if(!keepOff(v,deadline>0,self.guardAlive)){
+            if((!manualVirtual && v.manualOnly && !v.automatic) || !keepOff(v,deadline>0,self.guardAlive)){
                 blocked=YES; [self restore];
             }else if(deadline>0){
                 if(now>=deadline || ![s.signature isEqual:trialSignature]) [self cancel:nil];
                 else {
                     if(!prompt) [self ask];
-                    countdown.stringValue=[NSString stringWithFormat:L("The built-in display will return in %d seconds. Confirm only if this is a physical monitor you want to use.","%d 秒后将自动恢复内屏。请确认这是你要使用的实体外屏，再点“保持并记住”。"),(int)ceil(deadline-now)];
+                    countdown.stringValue=[NSString stringWithFormat:L("The built-in display will return in %d seconds. Confirm only if you can use the external desktop. Virtual displays stay manual.","%d 秒后将自动恢复内屏。确认外屏画面和操作正常后再点“保持并记住”。虚拟屏仅支持手动切换。"),(int)ceil(deadline-now)];
                 }
             }
         }
@@ -169,8 +173,11 @@ static OSStatus keyHandler(EventHandlerCallRef next, EventRef event, void *ctx){
         L("Test once and confirm within 15 seconds. Next time, verified monitors switch automatically. Use the OE menu for preferences.","首次试关后，请在 15 秒内确认。下次接入已确认的外屏时会自动关闭内屏。点击菜单栏 OE 可调整偏好。");
     if(v.active && v.active==v.trusted && !owned)
         hint.stringValue=L("Display verified. Use the OE menu to choose automatic switching for each monitor. Restore with ⌃⌥⌘ R.","外屏已确认。点击菜单栏 OE 可为每台显示器设置自动切换。按 ⌃⌥⌘ R 可恢复内屏。");
+    if(v.manualOnly && !owned)
+        hint.stringValue=L("Virtual displays support manual switching. Confirm the first trial within 15 seconds. Restore with ⌃⌥⌘ R.","虚拟屏支持手动关闭内屏。首次试关请在 15 秒内确认。按 ⌃⌥⌘ R 恢复内屏。");
     if(!v.supported) hint.stringValue=L("The display API is unavailable on this Mac.","当前系统不支持显示器切换。");
     tryButton.title=v.active>v.trusted?L("Try external only…","试用仅外接屏…"):L("Use external only","仅使用外接屏");
+    if(v.manualOnly==v.active && v.active) tryButton.title=v.trusted<v.active?L("Try turning off…","试关内屏…"):L("Turn off built-in","关闭内屏");
     tryButton.enabled=canSwitch(v)&&!owned&&!self.guardAlive;
     restoreButton.title=L("Restore built-in","恢复内屏");
     restoreButton.enabled=owned!=0;
@@ -206,7 +213,7 @@ static OSStatus keyHandler(EventHandlerCallRef next, EventRef event, void *ctx){
 - (void)toggleAuto:(id)sender {
     [prefs setBool:self.autoMode forKey:@"manual"];
     hold=blocked=NO;stable=0;
-    if(!self.autoMode) [self restore];
+    if(!self.autoMode && !manualVirtual) [self restore];
 }
 - (void)toggleScreen:(NSMenuItem *)sender {
     Monitor *m=sender.representedObject;
@@ -252,11 +259,16 @@ static OSStatus keyHandler(EventHandlerCallRef next, EventRef event, void *ctx){
     else if(v.trusted<v.active) [self add:L("Try external only to verify new displays","首次使用请试关内屏并确认") action:NULL];
     [menu addItem:NSMenuItem.separatorItem];
     NSMenuItem *off=[self add:v.active>v.trusted?L("Try external only…","试用仅外接屏…"):L("Use external only","仅使用外接屏") action:@selector(disable:)];
+    if(v.manualOnly==v.active && v.active) off.title=v.trusted<v.active?L("Try turning off built-in…","试关内屏…"):L("Turn off built-in display","关闭内屏");
     off.enabled=canSwitch(v)&&!owned&&!self.guardAlive;
     [self add:L("Restore built-in display","恢复内屏") action:@selector(cancel:)].enabled=owned!=0;
     [menu addItem:NSMenuItem.separatorItem];
     [self add:L("Auto-switch verified displays","自动切换已确认的外屏") action:@selector(toggleAuto:)].state=self.autoMode;
     for(Monitor *m in s.screens){
+        if(m.manualOnly){
+            [self add:[L("Manual · ","手动 · ") stringByAppendingString:m.name] action:NULL].indentationLevel=1;
+            continue;
+        }
         NSMenuItem *row=[self add:[L("Auto · ","自动 · ") stringByAppendingString:m.name] action:@selector(toggleScreen:)];
         row.representedObject=m;row.state=enabled(m); row.indentationLevel=1;
         row.toolTip=L("Allow this monitor to trigger automatic switching after verification.","确认后允许此显示器触发自动切换。");

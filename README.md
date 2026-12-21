@@ -2,13 +2,15 @@
 
 **接上外接显示器，让 MacBook 只显示外屏。** OnlyExternal 是一款免费开源的 macOS 菜单栏工具。首次确认显示器后，再次接入时可自动关闭内置屏幕。也可以随时手动切换，保留键盘、触控板和摄像头的使用。
 
-**Use external monitors with your MacBook lid open.** Verify a monitor once, then switch to external-only mode automatically or on demand.
+**Use external monitors with your MacBook lid open.** Verify a physical monitor once, then switch to external-only mode automatically or on demand.
 
 [中文使用指南](README.zh-CN.md) · [English setup](#first-use) · [测试记录 / Test results](docs/testing.md) · [反馈问题 / Issues](https://github.com/thomZ1/OnlyExternal/issues)
 
-> **预览版提醒** · 0.1.0 曾出现拔掉外屏后内屏未亮的问题。0.1.1 的拔线恢复仍待验证，暂时仅提供源码构建。请在电脑旁测试，并保留可接回的外屏。[恢复步骤](docs/recovery.md)
->
-> **Preview** · Unplug recovery failed in 0.1.0. A physical retest of 0.1.1 is pending. Keep a monitor nearby and review the [recovery steps](docs/recovery.md).
+[下载 / Download for Apple silicon](https://github.com/thomZ1/OnlyExternal/releases/download/v0.1.2/OnlyExternal-0.1.2-arm64.zip) · [SHA-256](https://github.com/thomZ1/OnlyExternal/releases/download/v0.1.2/SHA256SUMS) · [v0.1.2](https://github.com/thomZ1/OnlyExternal/releases/tag/v0.1.2)
+
+有线外屏拔线后自动点亮内屏已在一台 M1 Pro MacBook Pro 上复测通过。虚拟屏支持手动切换。远程软件若在断开后保留虚拟屏，请在结束远程操作前恢复内屏。
+
+**Installation note** · The ZIP is ad-hoc signed and has no Apple notarization. See [Install](#install) and the [recovery checklist](docs/recovery.md).
 
 ## MacBook 外接显示器时，怎么只用外屏？
 
@@ -24,9 +26,9 @@ Apple silicon · macOS 13+ build target · Native menu bar app · MIT
 
 ## First use
 
-1. Quit any other app managing the built-in display. Save your work. Connect a physical monitor and check it shows a usable desktop. Extended mode works even when the MacBook is the main display. In mirror mode, choose the external monitor as the mirror source.
+1. Quit any other app managing the built-in display. Save your work. Check that your external monitor or remote virtual display shows a usable desktop. Extended mode works even when the MacBook is the main display. In mirror mode, choose the external monitor as the mirror source.
 2. Launch OnlyExternal and choose **Try external only…**. The built-in screen temporarily disconnects. Confirm **Keep & remember** on the external monitor within 15 seconds. If you see nothing, wait for automatic recovery.
-3. Subsequent connections to a verified monitor can switch automatically. Unplug the last verified display to bring the internal panel back. Reopen the app from Finder to access the controls if the **OE** menu is hidden.
+3. Subsequent connections to a verified physical monitor can switch automatically. The app tries to restore the panel when the last usable output disappears. Reopen the app from Finder to access the controls if the **OE** menu is hidden.
 
 OnlyExternal uses a private macOS display API to disconnect the internal panel for the current login session. The cursor and windows stay on the remaining desktop. When the last monitor disappears, the app requests a display wake. It does not hold a continuous sleep assertion or override lid-close sleep.
 
@@ -46,10 +48,12 @@ The app requests global shortcuts. A conflict with another app can prevent regis
 
 ## Install
 
-Binary distribution is paused for unplug testing. To evaluate the preview, review the code and build locally with Xcode Command Line Tools.
+Download the [arm64 ZIP](https://github.com/thomZ1/OnlyExternal/releases/download/v0.1.2/OnlyExternal-0.1.2-arm64.zip) and [SHA256SUMS](https://github.com/thomZ1/OnlyExternal/releases/download/v0.1.2/SHA256SUMS) to the same directory. Run `shasum -a 256 -c SHA256SUMS` there, unzip, then move OnlyExternal.app to Applications. Quit any older instance before opening the new app.
+
+macOS may block a downloaded build without Apple notarization. You can review the source and build the release locally with Xcode Command Line Tools.
 
 ```sh
-git clone https://github.com/thomZ1/OnlyExternal.git
+git clone --branch v0.1.2 https://github.com/thomZ1/OnlyExternal.git
 cd OnlyExternal
 ./scripts/build.sh
 open build/OnlyExternal.app
@@ -61,6 +65,6 @@ open build/OnlyExternal.app
 
 - If the screen goes dark, wait through the first-run timeout, then try the restore shortcut or reconnect a working monitor. Choose **Restore and quit**. If necessary, save work on the external display and log out and back in.
 - The private API can change or fail. A connected monitor can remain logically online even when powered off. No recovery path is guaranteed. Test locally before relying on a dock.
-- Verify only physical displays. Name filters skip common virtual outputs but cannot identify all adapters. Only active outputs count. A passive mirror of the built-in panel must first be switched to extended mode or made the mirror source.
+- Since 0.1.2, recognized virtual displays support manual switching. Choose **Try turning off…** and confirm on the remote desktop. These displays cannot trigger automatic switching. If the last active output disappears, the app attempts to restore the panel. Some clients keep a virtual output online after disconnection. Restore manually before leaving if needed. Name matching cannot identify every adapter. Only active outputs count. A passive mirror of the built-in panel must first be switched to extended mode or made the mirror source.
 - The app stores display UUID preferences and settings locally. It does not read remote-session logs, upload telemetry, capture the screen or change display brightness.
 - See [test results, commands and compatibility notes](docs/testing.md). To uninstall, disable launch at login, choose **Restore and quit**, then remove the app.

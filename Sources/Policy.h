@@ -4,7 +4,7 @@
 
 typedef struct {
     uint32_t panel;
-    unsigned active, trusted, automatic;
+    unsigned active, trusted, automatic, manualOnly;
     bool supported, blocked, paused;
 } Layout;
 
