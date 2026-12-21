@@ -1,4 +1,12 @@
-# Verification notes · 0.1.2
+# Verification notes
+
+## 0.2.0
+
+Run `./scripts/test.sh` from a logged-in macOS session. It builds and verifies the arm64 bundle, checks policy, and runs simulated multi-monitor, manual virtual output, timeout, stalled parent, accepted trial, parent crash, reconnect and temporary-ID cases. The helper is a real child process. Its display backend shares a power-state file with the test parent. The crash observer checks recovery in a third process. No default test calls the real display setter.
+
+The current release has **simulation coverage for switching and recovery**. The earlier hardware checks below are historical. Repeat cable removal, multi-monitor confirmation, sleep/wake, login and background shortcuts on actual hardware before relying on them.
+
+## Hardware and simulation record through 0.1.2
 
 The macOS 13 deployment target is a build setting. Hardware coverage is limited to one Apple silicon MacBook Pro (M1 Pro) on macOS 27.2.1 and a G27Q Pro at 2560 × 1440, 144 Hz.
 
@@ -15,7 +23,7 @@ The macOS 13 deployment target is a build setting. Hardware coverage is limited 
 | Virtual monitor | Manual off, restore and repeat off tested on one active virtual desktop. Disconnecting a remote client may leave the output online. |
 | Login item | Uses SMAppService. Registration, approval and a full login cycle have not been tested. |
 
-The helper monitors the active display IDs present at switch time. If all are replaced while docked, it can restore the panel even when a new monitor is present. Recheck the selection in OE. Do not run two utilities managing the internal panel simultaneously.
+The helper watches the selected and previously verified outputs present at switch time. If all are replaced while docked, it can restore the panel even when a new monitor is present. Recheck the selection in OE. Do not run two utilities managing the internal panel simultaneously.
 
 ## Developer checks
 
@@ -40,7 +48,6 @@ scripts/check.sh simulation virtual
 scripts/check.sh hardware full
 scripts/check.sh hardware timeout
 scripts/check.sh hardware crash
-sleep 4
 build/OnlyExternal.app/Contents/MacOS/OnlyExternal --status
 ```
 
