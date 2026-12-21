@@ -4,7 +4,7 @@
 
 **Use your external monitors with the MacBook lid open.** Verify a monitor once, then let the Mac switch to external-only mode when you connect it. Keep the built-in keyboard, camera and trackpad within reach.
 
-[简体中文](README.zh-CN.md) · [Download v0.1.1 preview](https://github.com/thomZ1/OnlyExternal/releases/tag/v0.1.1) · [Testing and limitations](docs/testing.md) · [Report an issue](https://github.com/thomZ1/OnlyExternal/issues)
+[简体中文](README.zh-CN.md) · [Testing and limitations](docs/testing.md) · [Report an issue](https://github.com/thomZ1/OnlyExternal/issues)
 
 Apple silicon · macOS 13+ build target · Native menu bar app · MIT
 
@@ -32,7 +32,7 @@ The app requests global shortcuts. A conflict with another app can prevent regis
 
 ## Install
 
-The [arm64 ZIP](https://github.com/thomZ1/OnlyExternal/releases/download/v0.1.1/OnlyExternal-0.1.1-arm64.zip) has a local ad-hoc signature and no Apple notarization. Compare its SHA-256 with [SHA256SUMS](https://github.com/thomZ1/OnlyExternal/releases/download/v0.1.1/SHA256SUMS) before extracting. If macOS blocks the preview, review the code and build locally with Xcode Command Line Tools.
+Binary distribution is paused for unplug testing. To evaluate the preview, review the code and build locally with Xcode Command Line Tools.
 
 ```sh
 git clone https://github.com/thomZ1/OnlyExternal.git

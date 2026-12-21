@@ -4,7 +4,7 @@
 
 **让 MacBook 开盖时也能只用外接显示器。** 首次连接时确认一次，以后插上显示器就能自动关闭内屏，拔下后恢复。仍可使用内置键盘、摄像头和触控板。
 
-[English](README.md) · [下载 v0.1.1 预览版](https://github.com/thomZ1/OnlyExternal/releases/tag/v0.1.1) · [测试记录](docs/testing.md) · [反馈问题](https://github.com/thomZ1/OnlyExternal/issues)
+[English](README.md) · [测试记录](docs/testing.md) · [反馈问题](https://github.com/thomZ1/OnlyExternal/issues)
 
 适用于 Apple 芯片，编译目标为 macOS 13 及以上。使用 macOS 私有显示接口，仅在当前登录会话断开内屏。失去外屏后会请求唤醒显示器，不持续阻止睡眠，也不改变合盖休眠规则。
 
@@ -30,7 +30,7 @@
 
 ## 安装
 
-[下载 arm64 ZIP](https://github.com/thomZ1/OnlyExternal/releases/download/v0.1.1/OnlyExternal-0.1.1-arm64.zip)，对照 [SHA256SUMS](https://github.com/thomZ1/OnlyExternal/releases/download/v0.1.1/SHA256SUMS) 核验后解压。预览版使用本地临时签名，没有 Apple 公证。若系统阻止启动，可检查源码后使用 Xcode 命令行工具自行编译。
+拔线恢复复测期间暂停二进制分发。如需测试，请先阅读源码，再使用 Xcode 命令行工具自行构建。
 
 ```sh
 git clone https://github.com/thomZ1/OnlyExternal.git
