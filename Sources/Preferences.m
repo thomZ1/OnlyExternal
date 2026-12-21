@@ -26,7 +26,8 @@ static NSString *const verificationKey=@"verified2.";
         [_defaults removeObjectForKey:[prefix stringByAppendingString:m.key]];
 }
 - (Layout)layout:(Snapshot *)s paused:(BOOL)paused {
-    Layout v={.panel=s.panel,.active=(unsigned)s.screens.count,.supported=available(),.paused=paused || !s.valid || s.sleepingOutput};
+    Layout v={.panel=s.panel,.active=(unsigned)s.screens.count,.supported=available(),.paused=paused || !s.valid,
+              .sleepingOutput=s.sleepingOutput};
     for(Monitor *m in s.screens){
         if(m.manualOnly) v.manualOnly++;
         if(![self known:m]) continue;

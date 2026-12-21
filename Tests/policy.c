@@ -16,6 +16,12 @@ int main(void){
     assert(!shouldSwitch(s,true,true,3));
     s.blocked=true;
     assert(!shouldSwitch(s,true,false,3));
+    s.sleepingOutput=true;
+    assert(!canSwitch(s));
+    s.panel=0;
+    assert(keepOff(s,false,true));
+    s.panel=7;
+    s.sleepingOutput=false;
     s.paused=true;
     assert(!canSwitch(s));
     s.paused=false; s.supported=false;
