@@ -18,7 +18,13 @@ static BOOL requiresManualSwitch(NSString *name){
 
 static void identify(Snapshot *s, NSArray<Monitor *> *screens){
     NSMutableArray *ids=[NSMutableArray array], *keys=[NSMutableArray array];
+    NSCountedSet *identities=[[NSCountedSet alloc] initWithArray:[screens valueForKey:@"key"]];
     for(Monitor *m in screens){
+        // Identical display UUIDs cannot safely distinguish the two outputs.
+        if([identities countForObject:m.key]>1){
+            m.temporary=m.manualOnly=YES;
+            m.key=[NSString stringWithFormat:@"ambiguous-%u",m.number];
+        }
         [keys addObject:m.key];
         [ids addObject:[NSString stringWithFormat:@"%@-%u",m.key,m.number]];
     }
@@ -85,7 +91,7 @@ Snapshot *snapshot(void){
             ID d=ids[i];
             if(CGDisplayIsBuiltin(d)){s.panel=d;continue;}
             if(!CGDisplayIsActive(d) || CGDisplayMirrorsDisplay(d)) continue;
-            if(CGDisplayIsAsleep(d)){s.valid=NO;continue;}
+            if(CGDisplayIsAsleep(d)) s.sleepingOutput=YES;
             NSUInteger previous=list.count;
             for(NSScreen *screen in screens){
                 if([screen.deviceDescription[@"NSScreenNumber"] unsignedIntValue]!=d) continue;
@@ -113,7 +119,7 @@ Snapshot *snapshot(void){
 
 BOOL outputReady(ID d){
     return CGDisplayIsOnline(d) && CGDisplayIsActive(d) && !CGDisplayIsBuiltin(d) &&
-           !CGDisplayIsAsleep(d) && !CGDisplayMirrorsDisplay(d);
+           !CGDisplayMirrorsDisplay(d);
 }
 BOOL panelReady(ID panel){
     if(!CGDisplayIsBuiltin(panel) || !CGDisplayIsOnline(panel)) return NO;
@@ -150,7 +156,7 @@ static BOOL configurePanel(ID panel, BOOL on){
 
 BOOL disconnectPanel(Snapshot *expected){
     Snapshot *now=snapshot();
-    if(!expected.valid || !now.valid || !now.panel || expected.panel!=now.panel ||
+    if(!expected.valid || !now.valid || now.sleepingOutput || !now.panel || expected.panel!=now.panel ||
        !now.screens.count || ![now.signature isEqual:expected.signature]) return NO;
     return configurePanel(now.panel,NO);
 }

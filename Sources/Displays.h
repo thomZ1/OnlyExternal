@@ -8,7 +8,7 @@ typedef CGDirectDisplayID ID;
 @end
 @interface Snapshot : NSObject
 @property ID panel;
-@property BOOL valid;
+@property BOOL valid, sleepingOutput;
 @property(copy) NSArray<Monitor *> *screens;
 // Identity survives a dock renumbering. Signature also pins live display IDs.
 @property(copy) NSString *identity, *signature;

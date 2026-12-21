@@ -7,7 +7,7 @@
 - Confirm only the screen named in the trial. Outputs without stable identifiers are session-only.
 - Give the independent helper its own 15-second trial deadline. Recheck the exact output set before disconnecting the built-in panel.
 - Preserve a manual restore during transient discovery failures and display ID changes.
-- Respond to display changes and reduce idle polling. Add isolated multi-process recovery tests and bilingual setup and recovery guides.
+- Respond to display changes and reduce idle polling. Add local, identifier-free diagnostics, isolated multi-process recovery tests and bilingual setup and recovery guides.
 
 ## [0.1.2](https://github.com/thomZ1/OnlyExternal/releases/tag/v0.1.2)
 

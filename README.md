@@ -10,6 +10,10 @@
 
 > **Restore the built-in display / 恢复内屏** — Press **Control + Option + Command + R**. During a trial, leave the prompt unanswered for 15 seconds to request automatic recovery. If necessary, reconnect a working monitor and choose **Restore and quit**.
 
+| Controls | Confirm one monitor |
+| --- | --- |
+| <img src="docs/images/controls-en.png" width="462" alt="Controls"> | <img src="docs/images/trial-en.png" width="438" alt="Confirm one monitor"> |
+
 ## Install
 
 Apple silicon · macOS 13+ deployment target · MIT · No third-party dependencies
@@ -42,6 +46,7 @@ Apple silicon · macOS 13+ deployment target · MIT · No third-party dependenci
 | Reset | **Forget connected displays** clears verification for attached outputs. |
 | Launch at login | Move to Applications first. Select **Launch at login**, then approve in System Settings if prompted. |
 | Language | Choose English or 简体中文 in the menu or controls. |
+| Report an issue | **Copy diagnostics** copies version and display state to the clipboard without monitor names, UUIDs or paths. Review before sharing. |
 | Uninstall | Disable launch at login, choose **Restore and quit**, then remove the app. |
 
 Reopen OnlyExternal from Finder if the menu is hidden. The menu reports shortcut conflicts.

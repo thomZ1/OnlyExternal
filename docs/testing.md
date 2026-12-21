@@ -2,9 +2,15 @@
 
 ## 0.2.0
 
-Run `./scripts/test.sh` from a logged-in macOS session. It builds and verifies the arm64 bundle, checks policy, and runs simulated multi-monitor, manual virtual output, timeout, stalled parent, accepted trial, parent crash, reconnect and temporary-ID cases. The helper is a real child process. Its display backend shares a power-state file with the test parent. The crash observer checks recovery in a third process. No default test calls the real display setter.
+Run `./scripts/test.sh` from a logged-in macOS session. It builds and verifies the arm64 bundle, checks policy, and runs simulated multi-monitor, manual virtual output, timeout, stalled parent, accepted trial, parent crash, reconnect, temporary-ID, interrupted trial, simulated sleep/wake and idle cases. The helper is a real child process. Its display backend shares a power-state file with the test parent. The crash observer checks recovery in a third process. No default test calls the real display setter.
 
 The current release has **simulation coverage for switching and recovery**. The earlier hardware checks below are historical. Repeat cable removal, multi-monitor confirmation, sleep/wake, login and background shortcuts on actual hardware before relying on them.
+
+### Idle check measurement
+
+In a 12-second simulation starting 300 ms after launch with two unverified monitors, the fixed 650 ms timer made 19 checks. The notification-driven version made 3, including the initial settling period. This measures controller callbacks, not battery drain. The controller retains a 650 ms safety interval while managing the panel. The helper checks independently about every 300 ms. Reproduce with `scripts/check.sh simulation idle`.
+
+The README images are AppKit controls rendered with a simulated G27Q Pro. They demonstrate the UI only.
 
 ## Hardware and simulation record through 0.1.2
 
