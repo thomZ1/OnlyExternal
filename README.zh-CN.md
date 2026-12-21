@@ -1,8 +1,8 @@
-# OnlyExternal
-> **测试提醒** · 0.1.0 出现过拔线后内屏未亮的问题。0.1.1 正在复测，请保留可接回的外屏。[恢复说明](docs/recovery.md)
+# OnlyExternal · MacBook 不合盖关闭内屏
 
+> **测试提醒** · 0.1.0 出现过拔线后内屏未亮的问题。0.1.1 的拔线恢复仍待验证，请保留可接回的外屏。[恢复说明](docs/recovery.md)
 
-**让 MacBook 开盖时也能只用外接显示器。** 首次连接时确认一次，以后插上显示器就能自动关闭内屏，拔下后恢复。仍可使用内置键盘、摄像头和触控板。
+**让 MacBook 开盖时也能只用外接显示器。** OnlyExternal 是一款免费开源的 macOS 菜单栏工具。首次确认显示器后，再次接入时可自动关闭内屏。你也可以手动切回双屏，继续使用内置键盘、摄像头和触控板。
 
 [English](README.md) · [测试记录](docs/testing.md) · [反馈问题](https://github.com/thomZ1/OnlyExternal/issues)
 

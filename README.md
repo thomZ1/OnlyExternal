@@ -1,10 +1,24 @@
-# OnlyExternal
-> **Testing notice** · Version 0.1.0 had a failed unplug recovery. Retest of 0.1.1 is pending. Keep a working monitor nearby. [Recovery instructions](docs/recovery.md)
+# OnlyExternal · MacBook 不合盖关闭内屏
 
+**接上外接显示器，让 MacBook 只显示外屏。** OnlyExternal 是一款免费开源的 macOS 菜单栏工具。首次确认显示器后，再次接入时可自动关闭内置屏幕。也可以随时手动切换，保留键盘、触控板和摄像头的使用。
 
-**Use your external monitors with the MacBook lid open.** Verify a monitor once, then let the Mac switch to external-only mode when you connect it. Keep the built-in keyboard, camera and trackpad within reach.
+**Use external monitors with your MacBook lid open.** Verify a monitor once, then switch to external-only mode automatically or on demand.
 
-[简体中文](README.zh-CN.md) · [Testing and limitations](docs/testing.md) · [Report an issue](https://github.com/thomZ1/OnlyExternal/issues)
+[中文使用指南](README.zh-CN.md) · [English setup](#first-use) · [测试记录 / Test results](docs/testing.md) · [反馈问题 / Issues](https://github.com/thomZ1/OnlyExternal/issues)
+
+> **预览版提醒** · 0.1.0 曾出现拔掉外屏后内屏未亮的问题。0.1.1 的拔线恢复仍待验证，暂时仅提供源码构建。请在电脑旁测试，并保留可接回的外屏。[恢复步骤](docs/recovery.md)
+>
+> **Preview** · Unplug recovery failed in 0.1.0. A physical retest of 0.1.1 is pending. Keep a monitor nearby and review the [recovery steps](docs/recovery.md).
+
+## MacBook 外接显示器时，怎么只用外屏？
+
+- **扩展桌面**：即使内屏是主显示器，也可以直接切换到“仅第二屏幕”。无需先开启屏幕镜像，鼠标和窗口会留在外屏上。
+- **镜像显示**：如果内屏正在镜像外接显示器，可以直接关闭内屏。若镜像方向相反，请先改为扩展模式，或将外屏设为镜像源。
+- **在工位和会议室之间切换**：可以让办公桌上的显示器自动关闭内屏，接入会议室投影仪时保留双屏。菜单栏 **OE** 可分别设置每台显示器。
+
+首次使用时，选择 **试用仅外接屏**，在外屏上看到确认窗口后，15 秒内点击 **保持并记住**。想临时用回双屏，选择 **恢复内屏** 或按 `Control + Option + Command + R`。
+
+仅支持 Apple 芯片。编译目标为 macOS 13 及以上。应用使用私有显示接口，不改变合盖休眠规则。
 
 Apple silicon · macOS 13+ build target · Native menu bar app · MIT
 
