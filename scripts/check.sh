@@ -8,5 +8,5 @@ case "${1:-}" in
  hardware) echo 'This test changes real displays. Quit display managers first.' ;;
  *) echo 'Usage: scripts/check.sh simulation|hardware [full|timeout|crash]';exit 2 ;;
 esac
-xcrun clang -Wall -Werror -fobjc-arc -O2 "${compile_flags[@]}" -framework Cocoa -framework Carbon -framework ServiceManagement Tests/integration.m Sources/Displays.m -o build/check-"$1"
+xcrun clang -Wall -Werror -fobjc-arc -O2 "${compile_flags[@]}" -framework Cocoa -framework Carbon -framework ServiceManagement -framework IOKit Tests/integration.m Sources/Displays.m -o build/check-"$1"
 exec build/check-"$1" "${2:-full}"

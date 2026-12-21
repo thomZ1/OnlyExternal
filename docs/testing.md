@@ -1,4 +1,4 @@
-# Verification notes · 0.1.0 preview
+# Verification notes · 0.1.1 preview
 
 The macOS 13 deployment target is a build setting. Hardware coverage is limited to one Apple silicon MacBook Pro (M1 Pro) on macOS 27.2.1 and a G27Q Pro at 2560 × 1440, 144 Hz.
 
@@ -11,7 +11,7 @@ The macOS 13 deployment target is a build setting. Hardware coverage is limited 
 | First-use timeout and process loss | Hardware. An unanswered trial restored the panel. A test parent called _exit without cleanup and the independent helper restored the panel. |
 | Sleep / wake | Simulated notifications with real displays, no physical sleep cycle. |
 | Multiple monitors | Simulated two outputs, removed one, removed the last, reconnected in reverse order. No physical dual-monitor test. |
-| Output change | Installed ZIP. Samples showed zero external outputs, then the panel online with one output, then only the external monitor. Timing of physical unplug recovery was not measured. |
+| Physical unplug | In 0.1.0 the panel stayed dark until reconnection on one test. The binary was withdrawn. 0.1.1 checks for an active, awake display and requests display wake after losing the outputs. Physical retest pending. |
 | Login item | Uses SMAppService. Registration, approval and a full login cycle have not been tested. |
 
 The helper monitors the active display IDs present at switch time. If all are replaced while docked, it can restore the panel even when a new monitor is present. Recheck the selection in OE. Do not run two utilities managing the internal panel simultaneously.

@@ -2,6 +2,8 @@
 #import <dlfcn.h>
 #import <poll.h>
 #import <errno.h>
+#import <IOKit/pwr_mgt/IOPMLib.h>
+#import <os/log.h>
 #import <unistd.h>
 @implementation Monitor
 @end
@@ -11,6 +13,8 @@
 #ifdef SIMULATE
 // Test builds never load SkyLight or touch real displays.
 static BOOL visible=YES;
+BOOL panelReady(ID panel){return visible;}
+void wakePanel(void){}
 BOOL available(void){ return YES; }
 BOOL switchPanel(ID panel, BOOL on){ visible=on; return YES; }
 int watchdog(ID panel, NSArray *numbers){return 1;}
@@ -76,13 +80,29 @@ Snapshot *snapshot(void){
     return s;
 }
 
+BOOL panelReady(ID panel){
+    if(!CGDisplayIsBuiltin(panel) || !CGDisplayIsOnline(panel)) return NO;
+    ID source=CGDisplayMirrorsDisplay(panel);
+    ID display=source?:panel;
+    return CGDisplayIsOnline(display) && CGDisplayIsActive(display) && !CGDisplayIsAsleep(display);
+}
+void wakePanel(void){
+    // A last-monitor unplug can leave the entire display system asleep.
+    // One local activity event per recovery, never a continuous sleep blocker.
+    IOPMAssertionID assertion=kIOPMNullAssertionID;
+    IOReturn result=IOPMAssertionDeclareUserActivity(CFSTR("OnlyExternal monitor disconnected"),
+        kIOPMUserActiveLocal,&assertion);
+    os_log(OS_LOG_DEFAULT,"OnlyExternal wake request result=%d",result);
+}
+
 BOOL switchPanel(ID panel, BOOL on){
     if(!panel || !available()) return NO;
     if(!on){
         Snapshot *now=snapshot();
         if(now.panel!=panel || !now.screens.count) return NO;
     } else if(CGDisplayIsOnline(panel)){
-        return CGDisplayIsBuiltin(panel);
+        if(!CGDisplayIsBuiltin(panel)) return NO;
+        if(panelReady(panel)) return YES;
     }
     CGDisplayConfigRef config=NULL;
     if(CGBeginDisplayConfiguration(&config)) return NO;
@@ -90,15 +110,20 @@ BOOL switchPanel(ID panel, BOOL on){
         CGCancelDisplayConfiguration(config);
         return NO;
     }
-    return CGCompleteDisplayConfiguration(config,kCGConfigureForSession)==kCGErrorSuccess;
+    CGError result=CGCompleteDisplayConfiguration(config,kCGConfigureForSession);
+    os_log(OS_LOG_DEFAULT,"OnlyExternal panel=%u enabled=%d commit=%d",panel,on,result);
+    return result==kCGErrorSuccess;
 }
 
 // The parent owns the write end. EOF also covers crashes and forced quits.
 // A loss of every initially usable output is grounds to recover immediately.
 int watchdog(ID panel, NSArray<NSString *> *numbers){
     struct pollfd input={STDIN_FILENO,POLLIN,0};
+    BOOL unplugged=NO;
     while(1){
-        int r=poll(&input,1,500);
+        // Drain display notifications even when the parent has no usable screen.
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.01,true);
+        int r=poll(&input,1,300);
         if(r<0 && errno==EINTR) continue;
         if(r!=0) break;
         BOOL live=NO;
@@ -106,12 +131,17 @@ int watchdog(ID panel, NSArray<NSString *> *numbers){
             ID d=(ID)str.integerValue;
             if(CGDisplayIsOnline(d) && CGDisplayIsActive(d) && !CGDisplayIsBuiltin(d)) live=YES;
         }
-        if(!live) break;
+        if(!live){unplugged=YES;break;}
     }
-    for(int i=0;i<8;i++){
-        if(CGDisplayIsOnline(panel)) return CGDisplayIsBuiltin(panel)?0:1;
-        switchPanel(panel,YES); sleep(1);
+    // Allow the parent to commit first. Recover independently on a stall or crash.
+    if(unplugged) usleep(500000);
+    for(int i=0;i<10;i++){
+        if(panelReady(panel)) return 0;
+        switchPanel(panel,YES);
+        if(unplugged && i==1 && !panelReady(panel)) wakePanel();
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.05,true);
+        usleep(600000);
     }
-    return CGDisplayIsOnline(panel)?0:1;
+    return panelReady(panel)?0:1;
 }
 #endif

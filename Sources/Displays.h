@@ -14,3 +14,6 @@ Snapshot *snapshot(void);
 BOOL available(void);
 BOOL switchPanel(ID panel, BOOL on);
 int watchdog(ID panel, NSArray<NSString *> *numbers);
+
+BOOL panelReady(ID panel);
+void wakePanel(void);

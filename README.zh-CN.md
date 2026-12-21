@@ -1,10 +1,12 @@
 # OnlyExternal
+> **测试提醒** · 0.1.0 出现过拔线后内屏未亮的问题。0.1.1 正在复测，请保留可接回的外屏。[恢复说明](docs/recovery.md)
+
 
 **让 MacBook 开盖时也能只用外接显示器。** 首次连接时确认一次，以后插上显示器就能自动关闭内屏，拔下后恢复。仍可使用内置键盘、摄像头和触控板。
 
-[English](README.md) · [下载 v0.1.0 预览版](https://github.com/thomZ1/OnlyExternal/releases/tag/v0.1.0) · [测试记录](docs/testing.md) · [反馈问题](https://github.com/thomZ1/OnlyExternal/issues)
+[English](README.md) · [下载 v0.1.1 预览版](https://github.com/thomZ1/OnlyExternal/releases/tag/v0.1.1) · [测试记录](docs/testing.md) · [反馈问题](https://github.com/thomZ1/OnlyExternal/issues)
 
-适用于 Apple 芯片，编译目标为 macOS 13 及以上。使用 macOS 私有显示接口，仅在当前登录会话断开内屏。不会阻止系统睡眠，也不改变合盖休眠规则。
+适用于 Apple 芯片，编译目标为 macOS 13 及以上。使用 macOS 私有显示接口，仅在当前登录会话断开内屏。失去外屏后会请求唤醒显示器，不持续阻止睡眠，也不改变合盖休眠规则。
 
 ## 三步开始
 
@@ -28,7 +30,7 @@
 
 ## 安装
 
-[下载 arm64 ZIP](https://github.com/thomZ1/OnlyExternal/releases/download/v0.1.0/OnlyExternal-0.1.0-arm64.zip)，对照 [SHA256SUMS](https://github.com/thomZ1/OnlyExternal/releases/download/v0.1.0/SHA256SUMS) 核验后解压。预览版使用本地临时签名，没有 Apple 公证。若系统阻止启动，可检查源码后使用 Xcode 命令行工具自行编译。
+[下载 arm64 ZIP](https://github.com/thomZ1/OnlyExternal/releases/download/v0.1.1/OnlyExternal-0.1.1-arm64.zip)，对照 [SHA256SUMS](https://github.com/thomZ1/OnlyExternal/releases/download/v0.1.1/SHA256SUMS) 核验后解压。预览版使用本地临时签名，没有 Apple 公证。若系统阻止启动，可检查源码后使用 Xcode 命令行工具自行编译。
 
 ```sh
 git clone https://github.com/thomZ1/OnlyExternal.git
@@ -38,6 +40,8 @@ open build/OnlyExternal.app
 ```
 
 ## 异常恢复
+
+[恢复步骤与诊断命令](docs/recovery.md)
 
 首次使用请在电脑旁测试。没有画面时先等待倒计时结束，再尝试恢复快捷键或重接可用的外屏，选择“恢复内屏并退出”。必要时在外屏上保存工作，注销并重新登录。卸载前先取消登录启动，再恢复内屏并退出。
 

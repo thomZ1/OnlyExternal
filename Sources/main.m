@@ -38,7 +38,7 @@ static OSStatus keyHandler(EventHandlerCallRef next, EventRef event, void *ctx){
     NSTask *helper;
     NSPipe *channel;
     ID owned;
-    BOOL sleeping,inactive,hold,blocked,restoring;
+    BOOL sleeping,inactive,hold,blocked,restoring,wakeSent;
     NSString *signature,*trialSignature;
     int stable;
     double deadline,settle;
@@ -78,7 +78,8 @@ static OSStatus keyHandler(EventHandlerCallRef next, EventRef event, void *ctx){
     if(!owned) return;
     restoring=YES;
     if(!switchPanel(owned,YES)) blocked=YES;
-    if(snapshot().panel) [self finish];
+    Snapshot *after=snapshot();
+    if(after.panel && panelReady(after.panel)) [self finish];
 }
 - (void)cancel:(id)sender {hold=YES; [self restore];}
 - (void)accept:(id)sender {
@@ -111,7 +112,7 @@ static OSStatus keyHandler(EventHandlerCallRef next, EventRef event, void *ctx){
     if(![self startGuard:s]){blocked=YES;return;}
     activity=[NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiatedAllowingIdleSystemSleep reason:@"Monitor external outputs"];
     [welcome orderOut:nil];
-    owned=s.panel; blocked=hold=NO;
+    owned=s.panel; blocked=hold=wakeSent=NO;
     if(!switchPanel(owned,NO)){blocked=YES;[self restore];return;}
     settle=NSProcessInfo.processInfo.systemUptime+1.2;
     if(v.trusted<v.active && sender){
@@ -126,10 +127,16 @@ static OSStatus keyHandler(EventHandlerCallRef next, EventRef event, void *ctx){
         signature=s.signature; stable=0;
         if(!owned){hold=blocked=NO;}
     }
+    if(!owned && !v.active){blocked=NO;hold=NO;}
     if(owned){
         if(restoring || self.paused || !self.guardAlive || !v.active){
-            if(!self.guardAlive) blocked=YES;
+            if(!self.guardAlive && v.active && !restoring) blocked=YES;
+            BOOL unplugged=!v.active && !self.paused && !wakeSent;
             [self restore];
+            if(unplugged){
+                wakeSent=YES;
+                wakePanel();
+            }
         }else if(now>=settle){
             if(!keepOff(v,deadline>0,self.guardAlive)){
                 blocked=YES; [self restore];
