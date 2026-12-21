@@ -1,7 +1,5 @@
 #import "Displays.h"
 #import <dlfcn.h>
-#import <poll.h>
-#import <errno.h>
 #import <IOKit/pwr_mgt/IOPMLib.h>
 #import <os/log.h>
 #import <unistd.h>
@@ -18,26 +16,50 @@ static BOOL requiresManualSwitch(NSString *name){
     return NO;
 }
 
+static void identify(Snapshot *s, NSArray<Monitor *> *screens){
+    NSMutableArray *ids=[NSMutableArray array], *keys=[NSMutableArray array];
+    for(Monitor *m in screens){
+        [keys addObject:m.key];
+        [ids addObject:[NSString stringWithFormat:@"%@-%u",m.key,m.number]];
+    }
+    s.screens=screens;
+    s.identity=[[keys sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@","];
+    s.signature=[[ids sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@","];
+}
+
 #ifdef SIMULATE
-// Test builds never load SkyLight or touch real displays.
-static BOOL visible=YES;
-BOOL panelReady(ID panel){return visible;}
+// A file shared with the real helper process stands in for panel power.
+static NSString *fixture(void){return NSProcessInfo.processInfo.environment[@"OE_FIXTURE"];}
+static NSString *powerPath(void){return [fixture() stringByAppendingString:@".power"];}
+BOOL panelReady(ID panel){
+    return ![[NSString stringWithContentsOfFile:powerPath() encoding:NSUTF8StringEncoding error:nil] isEqual:@"off"];
+}
 void wakePanel(void){}
-BOOL available(void){ return YES; }
-BOOL switchPanel(ID panel, BOOL on){ visible=on; return YES; }
-int watchdog(ID panel, NSArray *numbers){return 1;}
+BOOL available(void){return YES;}
+static BOOL configurePanel(ID panel, BOOL on){
+    return [(on?@"on":@"off") writeToFile:powerPath() atomically:YES encoding:NSUTF8StringEncoding error:nil];
+}
+BOOL outputReady(ID display){
+    for(Monitor *m in snapshot().screens) if(m.number==display) return YES;
+    return NO;
+}
 Snapshot *snapshot(void){
     Snapshot *s=[Snapshot new];
-    s.panel=visible?1:0;
+    s.panel=panelReady(1)?1:0;
     NSMutableArray *list=[NSMutableArray array];
-    NSString *path=NSProcessInfo.processInfo.environment[@"OE_FIXTURE"];
-    NSString *names=[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
-    for(NSString *name in [names componentsSeparatedByString:@","]){
-        if(!name.length) continue;
-        Monitor *m=[Monitor new]; m.name=m.key=name; m.manualOnly=requiresManualSwitch(name); m.number=2+(ID)list.count;
+    NSString *names=[NSString stringWithContentsOfFile:fixture() encoding:NSUTF8StringEncoding error:nil];
+    s.valid=names!=nil && ![names isEqual:@"?"];
+    for(NSString *item in [names componentsSeparatedByString:@","]){
+        if(!item.length || !s.valid) continue;
+        NSArray *parts=[item componentsSeparatedByString:@"#"];
+        Monitor *m=[Monitor new];
+        m.name=m.key=parts.firstObject;
+        m.temporary=[m.key hasPrefix:@"temporary-"];
+        m.manualOnly=m.temporary || requiresManualSwitch(m.name);
+        m.number=parts.count>1?[parts.lastObject intValue]:2+(ID)[m.name characterAtIndex:0];
         [list addObject:m];
     }
-    s.screens=list; s.signature=names?:@"";
+    identify(s,list);
     return s;
 }
 #else
@@ -55,13 +77,17 @@ BOOL available(void){
 Snapshot *snapshot(void){
     ID ids[64]; uint32_t count=0;
     Snapshot *s=[Snapshot new];
-    NSMutableArray *list=[NSMutableArray array], *identity=[NSMutableArray array];
-    if(!CGGetOnlineDisplayList(64,ids,&count)){
+    NSMutableArray *list=[NSMutableArray array];
+    s.valid=CGGetOnlineDisplayList(64,ids,&count)==kCGErrorSuccess && count>0 && count<64;
+    if(s.valid){
+        NSArray *screens=NSScreen.screens;
         for(unsigned i=0;i<count;i++){
             ID d=ids[i];
             if(CGDisplayIsBuiltin(d)){s.panel=d;continue;}
             if(!CGDisplayIsActive(d) || CGDisplayMirrorsDisplay(d)) continue;
-            for(NSScreen *screen in NSScreen.screens){
+            if(CGDisplayIsAsleep(d)){s.valid=NO;continue;}
+            NSUInteger previous=list.count;
+            for(NSScreen *screen in screens){
                 if([screen.deviceDescription[@"NSScreenNumber"] unsignedIntValue]!=d) continue;
                 NSString *name=screen.localizedName;
                 if(!name.length) continue;
@@ -71,20 +97,24 @@ Snapshot *snapshot(void){
                     m.key=CFBridgingRelease(CFUUIDCreateString(NULL,uuid));
                     CFRelease(uuid);
                 }else{
-                    m.manualOnly=YES;
+                    m.temporary=m.manualOnly=YES;
                     m.key=[NSString stringWithFormat:@"temporary-%u",d];
                 }
                 if(m.manualOnly) m.key=[@"manual-output." stringByAppendingString:m.key];
                 [list addObject:m];
-                [identity addObject:[NSString stringWithFormat:@"%@-%u",m.key,d]];
+                break;
             }
+            if(previous==list.count) s.valid=NO;
         }
     }
-    s.screens=list;
-    s.signature=[[identity sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@","];
+    identify(s,list);
     return s;
 }
 
+BOOL outputReady(ID d){
+    return CGDisplayIsOnline(d) && CGDisplayIsActive(d) && !CGDisplayIsBuiltin(d) &&
+           !CGDisplayIsAsleep(d) && !CGDisplayMirrorsDisplay(d);
+}
 BOOL panelReady(ID panel){
     if(!CGDisplayIsBuiltin(panel) || !CGDisplayIsOnline(panel)) return NO;
     ID source=CGDisplayMirrorsDisplay(panel);
@@ -100,12 +130,9 @@ void wakePanel(void){
     os_log(OS_LOG_DEFAULT,"OnlyExternal wake request result=%d",result);
 }
 
-BOOL switchPanel(ID panel, BOOL on){
+static BOOL configurePanel(ID panel, BOOL on){
     if(!panel || !available()) return NO;
-    if(!on){
-        Snapshot *now=snapshot();
-        if(now.panel!=panel || !now.screens.count) return NO;
-    } else if(CGDisplayIsOnline(panel)){
+    if(on && CGDisplayIsOnline(panel)){
         if(!CGDisplayIsBuiltin(panel)) return NO;
         if(panelReady(panel)) return YES;
     }
@@ -119,34 +146,13 @@ BOOL switchPanel(ID panel, BOOL on){
     os_log(OS_LOG_DEFAULT,"OnlyExternal panel=%u enabled=%d commit=%d",panel,on,result);
     return result==kCGErrorSuccess;
 }
-
-// The parent owns the write end. EOF also covers crashes and forced quits.
-// A loss of every initially usable output is grounds to recover immediately.
-int watchdog(ID panel, NSArray<NSString *> *numbers){
-    struct pollfd input={STDIN_FILENO,POLLIN,0};
-    BOOL unplugged=NO;
-    while(1){
-        // Drain display notifications even when the parent has no usable screen.
-        CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.01,true);
-        int r=poll(&input,1,300);
-        if(r<0 && errno==EINTR) continue;
-        if(r!=0) break;
-        BOOL live=NO;
-        for(NSString *str in numbers){
-            ID d=(ID)str.integerValue;
-            if(CGDisplayIsOnline(d) && CGDisplayIsActive(d) && !CGDisplayIsBuiltin(d)) live=YES;
-        }
-        if(!live){unplugged=YES;break;}
-    }
-    // Allow the parent to commit first. Recover independently on a stall or crash.
-    if(unplugged) usleep(500000);
-    for(int i=0;i<10;i++){
-        if(panelReady(panel)) return 0;
-        switchPanel(panel,YES);
-        if(unplugged && i==1 && !panelReady(panel)) wakePanel();
-        CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.05,true);
-        usleep(600000);
-    }
-    return panelReady(panel)?0:1;
-}
 #endif
+
+BOOL disconnectPanel(Snapshot *expected){
+    Snapshot *now=snapshot();
+    if(!expected.valid || !now.valid || !now.panel || expected.panel!=now.panel ||
+       !now.screens.count || ![now.signature isEqual:expected.signature]) return NO;
+    return configurePanel(now.panel,NO);
+}
+
+BOOL restorePanel(ID panel){return configurePanel(panel,YES);}

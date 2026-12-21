@@ -2,12 +2,25 @@
 set -eu
 cd "${0:A:h:h}"
 mkdir -p build
-compile_flags=()
-if [[ "${2:-}" == virtual && "${1:-}" != simulation ]]; then exit 2; fi
-case "${1:-}" in
- simulation) compile_flags=(-DSIMULATE); export OE_FIXTURE="$PWD/build/fixtures.txt" ;;
- hardware) echo 'This test changes real displays. Quit display managers first.' ;;
- *) echo 'Usage: scripts/check.sh simulation|hardware [full|timeout|crash|virtual (simulation only)]';exit 2 ;;
+mode=${2:-full}
+flags=(-DINTEGRATION)
+case "${1:-}:$mode" in
+ simulation:(full|timeout|crash|virtual|stall|reconnect|temporary|confirmed|idle))
+    flags+=(-DSIMULATE)
+    export OE_FIXTURE=$(mktemp "$PWD/build/fixture.XXXXXX") ;;
+ hardware:(full|timeout|crash))
+    echo 'This test changes real displays. Quit display managers first.' ;;
+ *) echo 'Usage: scripts/check.sh simulation|hardware [full|timeout|crash] (simulation also supports virtual, stall, reconnect, temporary, confirmed, idle)';exit 2 ;;
 esac
-xcrun clang -Wall -Werror -fobjc-arc -O2 "${compile_flags[@]}" -framework Cocoa -framework Carbon -framework ServiceManagement -framework IOKit Tests/integration.m Sources/Displays.m -o build/check-"$1"
-exec build/check-"$1" "${2:-full}"
+bin=build/check-"$1"
+xcrun clang -Wall -Werror -fobjc-arc -O2 "${flags[@]}" -framework Cocoa -framework Carbon -framework ServiceManagement -framework IOKit Tests/integration.m Sources/Displays.m Sources/Watchdog.m -o "$bin"
+"$bin" "$mode"
+if [[ $mode == crash ]]; then
+    # The test parent exited without cleanup. Inspect the result independently.
+    for attempt in {1..40}; do
+        if "$bin" observe; then echo 'PASS crash recovery'; exit 0; fi
+        sleep 0.25
+    done
+    echo 'FAIL: panel did not return after crash' >&2
+    exit 1
+fi

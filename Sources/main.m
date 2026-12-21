@@ -2,14 +2,15 @@
 #import <Carbon/Carbon.h>
 #import <ServiceManagement/ServiceManagement.h>
 #import <signal.h>
+#import <unistd.h>
 
 static NSUserDefaults *prefs;
 static BOOL zh;
 #define L(en,cn) (zh ? @cn : @en)
-static BOOL known(Monitor *m){return [prefs boolForKey:[@"verified." stringByAppendingString:m.key]];}
+static BOOL known(Monitor *m){return !m.temporary && [prefs boolForKey:[@"verified2." stringByAppendingString:m.key]];}
 static BOOL enabled(Monitor *m){return ![prefs boolForKey:[@"manual." stringByAppendingString:m.key]];}
 static Layout layout(Snapshot *s, BOOL paused){
-    Layout v={.panel=s.panel,.active=(unsigned)s.screens.count,.supported=available(),.paused=paused};
+    Layout v={.panel=s.panel,.active=(unsigned)s.screens.count,.supported=available(),.paused=paused || !s.valid};
     for(Monitor *m in s.screens){
         if(m.manualOnly) v.manualOnly++;
         if(!known(m)) continue;
@@ -41,7 +42,9 @@ static OSStatus keyHandler(EventHandlerCallRef next, EventRef event, void *ctx){
     NSPipe *channel;
     ID owned;
     BOOL sleeping,inactive,hold,blocked,restoring,wakeSent,manualVirtual;
-    NSString *signature,*trialSignature;
+    NSString *signature,*trialSignature,*heldIdentity,*temporarySession;
+    Monitor *target;
+    double stableSince;
     int stable;
     double deadline,settle;
     EventHotKeyRef keys[2];
@@ -50,28 +53,33 @@ static OSStatus keyHandler(EventHandlerCallRef next, EventRef event, void *ctx){
 }
 - (BOOL)autoMode {return ![prefs boolForKey:@"manual"];}
 - (BOOL)paused {return sleeping || inactive;}
-- (BOOL)guardAlive {
-#ifdef SIMULATE
-    return channel!=nil;
-#else
-    return helper.running;
-#endif
+- (BOOL)guardAlive {return helper.running;}
+- (BOOL)sendGuard:(char)command {
+    if(!channel) return NO;
+    int fd=channel.fileHandleForWriting.fileDescriptor;
+    ssize_t n;
+    do {n=write(fd,&command,1);} while(n<0 && errno==EINTR);
+    return n==1;
 }
 - (BOOL)startGuard:(Snapshot *)s {
     channel=[NSPipe pipe];
-#ifndef SIMULATE
-    NSMutableArray *args=[NSMutableArray arrayWithObjects:@"--guard",@(s.panel).stringValue,nil];
-    for(Monitor *m in s.screens) [args addObject:@(m.number).stringValue];
+    NSMutableArray *args=[NSMutableArray arrayWithObjects:@"--guard",@(s.panel).stringValue,@(deadline).stringValue,nil];
+    for(Monitor *m in s.screens){
+        if(target==m || (known(m) && (manualVirtual || !m.manualOnly)))
+            [args addObject:@(m.number).stringValue];
+    }
+    if(args.count==3){channel=nil;return NO;}
     helper=[NSTask new];
     helper.executableURL=NSBundle.mainBundle.executableURL;
     helper.arguments=args;
     helper.standardInput=channel;
     if(![helper launchAndReturnError:nil]){channel=nil;return NO;}
-#endif
     return YES;
 }
 - (void)finish {
+    [self sendGuard:'D'];
     [channel.fileHandleForWriting closeAndReturnError:nil];
+    target=nil; temporarySession=nil; trialSignature=nil;
     channel=nil; owned=0; restoring=NO; stable=0;
     if(activity){[NSProcessInfo.processInfo endActivity:activity];activity=nil;}
 }
@@ -79,61 +87,88 @@ static OSStatus keyHandler(EventHandlerCallRef next, EventRef event, void *ctx){
     [prompt orderOut:nil]; prompt=nil; deadline=0;
     if(!owned) return;
     restoring=YES;
-    if(!switchPanel(owned,YES)) blocked=YES;
+    if(!restorePanel(owned)) blocked=YES;
     Snapshot *after=snapshot();
     if(after.panel && panelReady(after.panel)) [self finish];
 }
-- (void)cancel:(id)sender {hold=YES; [self restore];}
+- (void)cancel:(id)sender {
+    heldIdentity=snapshot().identity;
+    hold=YES; [self restore];
+}
 - (void)accept:(id)sender {
     Snapshot *s=snapshot();
     if(!owned || !deadline || NSProcessInfo.processInfo.systemUptime>=deadline ||
-       s.panel || ![s.signature isEqual:trialSignature] || !s.screens.count){
+       !target || !s.valid || s.panel || ![s.signature isEqual:trialSignature] ||
+       !self.guardAlive || ![self sendGuard:'K']){
         [self cancel:nil];return;
     }
-    for(Monitor *m in s.screens) [prefs setBool:YES forKey:[@"verified." stringByAppendingString:m.key]];
+    if(target.temporary) temporarySession=s.signature;
+    else [prefs setBool:YES forKey:[@"verified2." stringByAppendingString:target.key]];
     deadline=0; [prompt orderOut:nil]; prompt=nil;
 }
 - (void)ask {
     prompt=[[NSPanel alloc] initWithContentRect:NSMakeRect(0,0,438,184)
         styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
-    prompt.title=@"OnlyExternal";
+    prompt.title=[@"OnlyExternal · " stringByAppendingString:target.name];
+    prompt.movable=NO;
     prompt.releasedWhenClosed=NO; prompt.level=NSFloatingWindowLevel;
     NSTextField *title=[NSTextField labelWithString:L("Can you see this on your monitor?","能在外接显示器上看到这个窗口吗？")];
     title.font=[NSFont boldSystemFontOfSize:17]; title.frame=NSMakeRect(22,132,398,28);
     countdown=[NSTextField wrappingLabelWithString:@""];
     countdown.frame=NSMakeRect(22,68,394,56);
     NSButton *yes=[NSButton buttonWithTitle:L("Keep & remember","保持并记住") target:self action:@selector(accept:)];
+    if(target.temporary) yes.title=L("Keep this time","仅本次保持");
     NSButton *no=[NSButton buttonWithTitle:L("Restore","恢复内屏") target:self action:@selector(cancel:)];
     no.keyEquivalent=@"\033"; no.frame=NSMakeRect(140,18,115,36);yes.frame=NSMakeRect(250,18,172,36);
     for(NSView *view in @[title,countdown,no,yes]) [prompt.contentView addSubview:view];
-    [prompt center]; [NSApp activateIgnoringOtherApps:YES]; [prompt makeKeyAndOrderFront:nil];
+#ifndef INTEGRATION
+    for(NSScreen *screen in NSScreen.screens){
+        if([screen.deviceDescription[@"NSScreenNumber"] unsignedIntValue]!=target.number) continue;
+        NSRect area=screen.visibleFrame;
+        [prompt setFrameOrigin:NSMakePoint(NSMidX(area)-NSWidth(prompt.frame)/2,
+                                           NSMidY(area)-NSHeight(prompt.frame)/2)];
+        [NSApp activateIgnoringOtherApps:YES]; [prompt makeKeyAndOrderFront:nil];
+        return;
+    }
+    [self cancel:nil];
+#endif
 }
 - (void)disable:(id)sender {
     Snapshot *s=snapshot(); Layout v=layout(s,self.paused);
     if(owned || self.guardAlive || !canSwitch(v)) return;
-    if(!sender && !v.automatic) return;
-    if(![self startGuard:s]){blocked=YES;return;}
+    if(!sender && (!v.automatic || ![signature isEqual:s.signature])) return;
+    manualVirtual=sender!=nil && v.manualOnly>0;
+    target=nil; deadline=0;
+    if(sender){
+        for(Monitor *m in s.screens){
+            if(!known(m) && (!target || target.manualOnly)) target=m;
+        }
+        if(target){
+            trialSignature=s.signature;
+            deadline=NSProcessInfo.processInfo.systemUptime+15;
+        }
+    }
+    if(![self startGuard:s]){deadline=0;blocked=YES;return;}
     activity=[NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiatedAllowingIdleSystemSleep reason:@"Monitor external outputs"];
     [welcome orderOut:nil];
-    manualVirtual=sender!=nil && v.manualOnly>0;
     owned=s.panel; blocked=hold=wakeSent=NO;
-    if(!switchPanel(owned,NO)){blocked=YES;[self restore];return;}
+    if(!self.guardAlive || !disconnectPanel(s)){blocked=YES;[self restore];return;}
     settle=NSProcessInfo.processInfo.systemUptime+1.2;
-    if(v.trusted<v.active && sender){
-        trialSignature=s.signature;
-        deadline=NSProcessInfo.processInfo.systemUptime+15;
-    }
 }
 - (void)tick:(id)sender {
     Snapshot *s=snapshot(); Layout v=layout(s,self.paused);
     double now=NSProcessInfo.processInfo.systemUptime;
-    if(![signature isEqual:s.signature]){
-        signature=s.signature; stable=0;
-        if(!owned){hold=blocked=NO;}
+    if(!s.valid || ![signature isEqual:s.signature]){
+        signature=s.valid?s.signature:nil;
+        stable=0; stableSince=now;
     }
-    if(!owned && !v.active){blocked=NO;hold=NO;}
+    if(!owned && s.valid && now-stableSince>=1.2){
+        if(hold && ![heldIdentity isEqual:s.identity]) hold=NO;
+        if(!v.active) blocked=NO;
+    }
     if(owned){
-        if(restoring || self.paused || !self.guardAlive || !v.active){
+        if(restoring || self.paused || !self.guardAlive || !v.active || !s.valid){
+            if(!s.valid && !restoring) blocked=YES;
             if(!self.guardAlive && v.active && !restoring) blocked=YES;
             BOOL unplugged=!v.active && !self.paused && !wakeSent;
             [self restore];
@@ -142,7 +177,8 @@ static OSStatus keyHandler(EventHandlerCallRef next, EventRef event, void *ctx){
                 wakePanel();
             }
         }else if(now>=settle){
-            if((!manualVirtual && v.manualOnly && !v.automatic) || !keepOff(v,deadline>0,self.guardAlive)){
+            BOOL temporary=[temporarySession isEqual:s.signature];
+            if((!manualVirtual && v.manualOnly && !v.automatic) || !keepOff(v,deadline>0 || temporary,self.guardAlive)){
                 blocked=YES; [self restore];
             }else if(deadline>0){
                 if(now>=deadline || ![s.signature isEqual:trialSignature]) [self cancel:nil];
@@ -155,7 +191,7 @@ static OSStatus keyHandler(EventHandlerCallRef next, EventRef event, void *ctx){
     }else{
         v.blocked=blocked;
         if(stable<4) stable++;
-        if(shouldSwitch(v,self.autoMode,hold,stable)) [self disable:nil];
+        if(now-stableSince>=1.2 && shouldSwitch(v,self.autoMode,hold,stable)) [self disable:nil];
     }
     if(welcome.visible) [self updateWelcome];
     NSString *symbol=owned?@"display":@"laptopcomputer";
@@ -223,7 +259,7 @@ static OSStatus keyHandler(EventHandlerCallRef next, EventRef event, void *ctx){
 }
 - (void)forget:(id)sender {
     for(Monitor *m in snapshot().screens){
-        for(NSString *prefix in @[@"manual.",@"verified."]) [prefs removeObjectForKey:[prefix stringByAppendingString:m.key]];
+        for(NSString *prefix in @[@"manual.",@"verified.",@"verified2."]) [prefs removeObjectForKey:[prefix stringByAppendingString:m.key]];
     }
     [self cancel:nil];
 }
@@ -293,12 +329,17 @@ static OSStatus keyHandler(EventHandlerCallRef next, EventRef event, void *ctx){
     stable=0; [self restore];
 }
 - (void)applicationDidFinishLaunching:(NSNotification *)n {
+#ifdef INTEGRATION
+    prefs=[[NSUserDefaults alloc] initWithSuiteName:NSProcessInfo.processInfo.globallyUniqueString];
+#else
     prefs=NSUserDefaults.standardUserDefaults;
+#endif
     NSString *language=[prefs stringForKey:@"language"]?:NSLocale.preferredLanguages.firstObject;
     zh=[language hasPrefix:@"zh"];
     status=[NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
     status.menu=[NSMenu new];status.menu.autoenablesItems=NO;status.menu.delegate=self;
     status.button.title=@" OE";
+#ifndef INTEGRATION
     InstallApplicationEventHandler(keyHandler,1,(&(EventTypeSpec){kEventClassKeyboard,kEventHotKeyPressed}),(__bridge void *)self,NULL);
     for(int i=0;i<2;i++){
         RegisterEventHotKey(i?kVK_ANSI_R:kVK_ANSI_E,controlKey|optionKey|cmdKey,
@@ -314,10 +355,14 @@ static OSStatus keyHandler(EventHandlerCallRef next, EventRef event, void *ctx){
         }
         return key;
     }];
+#else
+    (void)keyHandler;
+#endif
     for(NSString *name in @[NSWorkspaceWillSleepNotification,NSWorkspaceDidWakeNotification,
                             NSWorkspaceSessionDidResignActiveNotification,NSWorkspaceSessionDidBecomeActiveNotification]){
         [NSWorkspace.sharedWorkspace.notificationCenter addObserver:self selector:@selector(power:) name:name object:nil];
     }
+    signal(SIGPIPE,SIG_IGN);
     signal(SIGTERM,SIG_IGN);
     term=dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL,SIGTERM,0,dispatch_get_main_queue());
     dispatch_source_set_event_handler(term,^{[NSApp terminate:nil];});dispatch_resume(term);
@@ -335,8 +380,8 @@ static OSStatus keyHandler(EventHandlerCallRef next, EventRef event, void *ctx){
 
 int main(int argc, const char **argv){
     @autoreleasepool {
-        if(argc>3 && !strcmp(argv[1],"--guard")){
-            return watchdog((ID)atoi(argv[2]),[NSProcessInfo.processInfo.arguments subarrayWithRange:NSMakeRange(3,argc-3)]);
+        if(argc>4 && !strcmp(argv[1],"--guard")){
+            return watchdog((ID)atoi(argv[2]),atof(argv[3]),[NSProcessInfo.processInfo.arguments subarrayWithRange:NSMakeRange(4,argc-4)]);
         }
         if(argc==2 && !strcmp(argv[1],"--status")){
             Snapshot *s=snapshot();
